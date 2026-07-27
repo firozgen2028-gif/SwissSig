@@ -20,10 +20,14 @@ ENV NODE_ENV=production
 
 # node_modules is copied whole rather than reinstalled with --omit=dev because the
 # container applies migrations at start-up and the Prisma CLI is a devDependency.
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY --from=build /app/prisma ./prisma
-COPY --from=build /app/package.json ./
+#
+# --chown is not cosmetic: the build stage runs as root, and without it the Prisma CLI
+# cannot write to @prisma/engines when the container drops to `node` below, so
+# `migrate deploy` fails on every start.
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
+COPY --from=build --chown=node:node /app/prisma ./prisma
+COPY --from=build --chown=node:node /app/package.json ./
 
 # The base image ships an unprivileged `node` user. Running as root would mean a flaw in
 # the app is a flaw in the container's root account.
