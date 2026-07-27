@@ -71,7 +71,15 @@ function cacheSet(key: string, articles: ArticleDTO[], ttl: number): void {
 }
 
 function usable(raw: NewsApiArticle): boolean {
-  return Boolean(raw.url) && Boolean(raw.title) && raw.title !== "[Removed]";
+  // The image requirement matches the RSS path: cards are image-led, so a story with no
+  // photo would only ever render as a grey placeholder.
+  return (
+    Boolean(raw.url) &&
+    Boolean(raw.title) &&
+    raw.title !== "[Removed]" &&
+    typeof raw.urlToImage === "string" &&
+    raw.urlToImage.trim().length > 0
+  );
 }
 
 function mapArticle(raw: NewsApiArticle): ArticleDTO {

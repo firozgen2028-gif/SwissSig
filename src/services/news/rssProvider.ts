@@ -79,6 +79,16 @@ function toArticle(item: RawFeedItem, source: FeedSource): ArticleDTO {
   };
 }
 
+/**
+ * The feed is a deck of image-led cards, so a story with no photo renders as a grey
+ * placeholder that reads like a broken card rather than a design choice. Dropping those
+ * items here means every pool assembled below is already image-complete, and no client
+ * has to filter them a second time.
+ */
+function hasUsableImage(article: ArticleDTO): boolean {
+  return typeof article.urlToImage === "string" && article.urlToImage.trim().length > 0;
+}
+
 async function fetchSource(source: FeedSource): Promise<ArticleDTO[]> {
   const cached = cacheGet(sourceCache, source.url);
   if (cached) return cached;
@@ -98,7 +108,7 @@ async function fetchSource(source: FeedSource): Promise<ArticleDTO[]> {
         transformResponse: [(data) => data],
       });
 
-      const articles = parseFeed(response.data).map((item) => toArticle(item, source));
+      const articles = parseFeed(response.data).map((item) => toArticle(item, source)).filter(hasUsableImage);
       cacheSet(sourceCache, source.url, articles, SOURCE_TTL_MS);
       return articles;
     } catch (err) {
@@ -201,12 +211,37 @@ function interleaveByPublisher(articles: ArticleDTO[]): ArticleDTO[] {
  * Paging is a slice of this rather than an upstream request per page, because RSS feeds
  * have no page parameter — they hand over their whole current window at once.
  */
+/**
+ * Local coverage first, then everything else.
+ *
+ * `sourcesFor` already returns the reader's own publishers ahead of the rest, but
+ * `interleaveByPublisher` then re-sorts the combined articles into hour buckets by
+ * publication time — which silently undid that ordering and scattered a UAE reader's
+ * Gulf News stories somewhere among the international wires. Ordering the two groups
+ * independently and concatenating is what actually puts local news at the front.
+ */
+async function assembleLocalFirst(sources: FeedSource[], country?: string): Promise<ArticleDTO[]> {
+  if (!country) return interleaveByPublisher(dedupe(await fetchAll(sources)));
+
+  const local = sources.filter((source) => source.countries?.includes(country));
+  const rest = sources.filter((source) => !source.countries?.includes(country));
+  if (local.length === 0) return interleaveByPublisher(dedupe(await fetchAll(rest)));
+
+  const [localArticles, restArticles] = await Promise.all([fetchAll(local), fetchAll(rest)]);
+  // The outer dedupe drops a wire story already carried by a local publisher, keeping
+  // the local copy because it comes first.
+  return dedupe([
+    ...interleaveByPublisher(dedupe(localArticles)),
+    ...interleaveByPublisher(dedupe(restArticles)),
+  ]);
+}
+
 export async function fetchTopicPool(topic: NewsTopic, country?: string): Promise<ArticleDTO[]> {
   const key = `${topic}|${country ?? "-"}`;
   const cached = cacheGet(poolCache, key);
   if (cached) return cached;
 
-  const pool = rememberPool(key, interleaveByPublisher(dedupe(await fetchAll(sourcesFor(topic, country)))));
+  const pool = rememberPool(key, await assembleLocalFirst(sourcesFor(topic, country), country));
   cacheSet(poolCache, key, pool, POOL_TTL_MS);
   return pool;
 }
@@ -236,18 +271,15 @@ export async function fetchGlobalPool(country?: string): Promise<ArticleDTO[]> {
 
   const pool = rememberPool(
     key,
-    interleaveByPublisher(
-      dedupe(
-        await fetchAll(
-          sourcesFor("top", country).concat(
-            sourcesFor("world", country),
-            sourcesFor("business", country),
-            sourcesFor("technology", country),
-            sourcesFor("crypto", country),
-            sourcesFor("science", country)
-          )
-        )
-      )
+    await assembleLocalFirst(
+      sourcesFor("top", country).concat(
+        sourcesFor("world", country),
+        sourcesFor("business", country),
+        sourcesFor("technology", country),
+        sourcesFor("crypto", country),
+        sourcesFor("science", country)
+      ),
+      country
     )
   );
 

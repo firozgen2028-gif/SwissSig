@@ -105,7 +105,12 @@ export const FEED_SOURCES: FeedSource[] = [
   { publisher: "NPR Science", url: "https://feeds.npr.org/1004/rss.xml", categories: ["science"] },
 
   // ---- Regional --------------------------------------------------------------
-  { publisher: "Gulf News", url: "https://feeds.feedburner.com/gulfnews/uae", categories: ["top", "world"], countries: ["ae"] },
+  // The old feedburner URL (feeds.feedburner.com/gulfnews/uae) still answers 200 with 100
+  // items, but its lastBuildDate is November 2018 and none of the items carry an image —
+  // it had been quietly serving seven-year-old stories as UAE local news. These two are
+  // the publishers' current feeds; both were fresh and image-complete when added.
+  { publisher: "Gulf News", url: "https://gulfnews.com/feed", categories: ["top", "world"], countries: ["ae"] },
+  { publisher: "The National", url: "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml", categories: ["top", "world"], countries: ["ae"] },
   { publisher: "The Times of India", url: "https://timesofindia.indiatimes.com/rssfeedstopstories.cms", categories: ["top", "world"], countries: ["in"] },
   { publisher: "NDTV", url: "https://feeds.feedburner.com/ndtvnews-top-stories", categories: ["top", "world"], countries: ["in"] },
   { publisher: "The Hindu", url: "https://www.thehindu.com/news/national/feeder/default.rss", categories: ["top", "world"], countries: ["in"] },
