@@ -1,5 +1,9 @@
 generator client {
   provider = "prisma-client-js"
+  // The build stage has no openssl installed, so Prisma's autodetection guesses
+  // debian-openssl-1.1.x while the runtime image actually needs 3.0.x. Pinning both
+  // targets makes the generated client correct regardless of what detection sees.
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
 }
 
 datasource db {
