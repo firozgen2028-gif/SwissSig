@@ -1,0 +1,35 @@
+import cors from "cors";
+import express, { Express } from "express";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import { authRouter } from "./routes/auth.routes";
+import { newsRouter } from "./routes/news.routes";
+import { savedRouter } from "./routes/saved.routes";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+
+export function createApp(): Express {
+  const app = express();
+
+  app.use(helmet());
+  app.use(cors());
+  app.use(express.json());
+  app.use(
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+    })
+  );
+
+  app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
+
+  app.use("/api/auth", authRouter);
+  app.use("/api/news", newsRouter);
+  app.use("/api/saved", savedRouter);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
