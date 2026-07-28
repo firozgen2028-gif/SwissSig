@@ -3,7 +3,7 @@ import { createHash } from "crypto";
 import { VideoDTO } from "../../types";
 import { logger } from "../../utils/logger";
 import { parseFeed, RawFeedItem } from "./rssParser";
-import { VideoSource, videoSourcesFor } from "./videoCatalog";
+import { VIDEO_SOURCES, VideoSource, videoSourcesFor } from "./videoCatalog";
 
 /**
  * Vertical news video, sourced from broadcasters' own YouTube channels.
@@ -184,6 +184,43 @@ async function resolveChannelId(source: VideoSource): Promise<string | null> {
   } catch (err) {
     logger.warn(`YouTube handle unavailable: @${source.handle}`, err instanceof Error ? err.message : err);
     cacheSet(handleCache, source.handle, null, HANDLE_FAILURE_TTL_MS);
+    return null;
+  }
+}
+
+/**
+ * A broadcaster's own channel picture, used as its logo.
+ *
+ * Taken from the channel page rather than bundled into the app: these are trademarked
+ * marks we have no licence to redistribute, and serving Google's own CDN URL for the very
+ * channel the video comes from keeps us a referrer rather than a republisher. It also
+ * means a newsroom that rebrands is correct the next time the cache turns over.
+ */
+const channelLogos = new Map<string, CacheEntry<string | null>>();
+const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const LOGO_FAILURE_TTL_MS = 60 * 60 * 1000;
+
+export async function fetchChannelLogo(channelId: string): Promise<string | null> {
+  const cached = cacheGet(channelLogos, channelId);
+  if (cached !== undefined) return cached;
+
+  try {
+    const response = await axios.get<string>(`https://www.youtube.com/channel/${channelId}`, {
+      timeout: REQUEST_TIMEOUT_MS,
+      responseType: "text",
+      headers: { ...YOUTUBE_HEADERS, "Accept-Language": "en-US,en;q=0.9" },
+      maxRedirects: 3,
+      transformResponse: [(data) => data],
+    });
+
+    const match = response.data?.match(/"avatar":\{"thumbnails":\[\{"url":"([^"]+)"/);
+    const url = match?.[1]?.replace(/\\u0026/g, "&") ?? null;
+
+    cacheSet(channelLogos, channelId, url, url ? LOGO_TTL_MS : LOGO_FAILURE_TTL_MS);
+    return url;
+  } catch (err) {
+    logger.warn(`Could not read channel logo for ${channelId}`, err instanceof Error ? err.message : err);
+    cacheSet(channelLogos, channelId, null, LOGO_FAILURE_TTL_MS);
     return null;
   }
 }
@@ -401,6 +438,55 @@ async function fetchAll(sources: VideoSource[]): Promise<VideoDTO[]> {
     for (const videos of results) collected.push(...videos);
   }
   return collected;
+}
+
+export interface NewsroomDTO {
+  id: string;
+  publisher: string;
+  /** Short typographic mark, shown until the logo loads and if it cannot be reached. */
+  mark: string;
+  region: string;
+  country: string | null;
+  logoUrl: string | null;
+}
+
+/**
+ * The broadcaster list with logos, for the onboarding hero.
+ *
+ * Read by every new reader on first launch, and the answer changes about as often as a
+ * newsroom rebrands — so the underlying logo lookups are cached for a day.
+ */
+export async function fetchNewsrooms(): Promise<NewsroomDTO[]> {
+  const sources = VIDEO_SOURCES.filter((source) => source.channelId !== undefined);
+
+  const logos = await mapWithConcurrency(sources, CHANNEL_CONCURRENCY, (source) =>
+    fetchChannelLogo(source.channelId as string)
+  );
+
+  return sources.map((source, index) => ({
+    id: source.handle,
+    publisher: source.publisher,
+    mark: markFor(source.publisher),
+    region: source.region,
+    country: source.countries?.[0] ?? null,
+    logoUrl: logos[index],
+  }));
+}
+
+/** Initials the client falls back to before a logo arrives. */
+function markFor(publisher: string): string {
+  const cleaned = publisher.replace(/\([^)]*\)/g, "").trim();
+  const words = cleaned.split(/\s+/).filter(Boolean);
+
+  // A publisher that is already an acronym reads better whole than initialised.
+  if (words.length === 1) return words[0].slice(0, 7).toUpperCase();
+
+  return words
+    .filter((word) => !/^(news|tv|the|of|and)$/i.test(word))
+    .map((word) => word[0])
+    .join("")
+    .slice(0, 4)
+    .toUpperCase();
 }
 
 export interface VideoPool {
