@@ -60,6 +60,22 @@ const POOL_SOURCE_LIMIT = 20;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
+/**
+ * Declines the EU cookie interstitial up front.
+ *
+ * Without this, every request from a server hosted in the EU is answered with a 302 to
+ * consent.youtube.com rather than the page itself — which silently broke the Shorts test
+ * below, because *every* video then looked like a redirect. It cost nothing from a
+ * developer machine outside the EU and emptied the rail entirely once deployed to
+ * eu-north-1. These are the cookies the consent page itself sets when you decline.
+ */
+const CONSENT_COOKIE = "SOCS=CAI; CONSENT=YES+cb.20240101-00-p0.en+FX+111";
+
+const YOUTUBE_HEADERS = { "User-Agent": USER_AGENT, Cookie: CONSENT_COOKIE };
+
+/** Warned about once per process; a repeat every probe would bury the log. */
+let didWarnAboutConsentWall = false;
+
 interface CacheEntry<T> {
   value: T;
   expiresAt: number;
@@ -146,7 +162,7 @@ async function resolveChannelId(source: VideoSource): Promise<string | null> {
     const response = await axios.get<string>(`https://www.youtube.com/@${source.handle}`, {
       timeout: REQUEST_TIMEOUT_MS,
       responseType: "text",
-      headers: { "User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9" },
+      headers: { ...YOUTUBE_HEADERS, "Accept-Language": "en-US,en;q=0.9" },
       maxRedirects: 3,
       transformResponse: [(data) => data],
     });
@@ -190,10 +206,15 @@ function looksTaggedShort(title: string, description: string | null): boolean {
  *
  * `/shorts/<id>` serves a Short directly and redirects anything else to `/watch`, so the
  * status code alone is the answer — no key, no page parse, and a HEAD means no body is
- * transferred. A network failure is left unrecorded so it can be retried later, rather
- * than permanently marking a real Short as a long-form video.
+ * transferred.
+ *
+ * Crucially, only a redirect *to /watch* counts as "not a Short". Anything else — a
+ * consent wall, a captcha, a network failure — is undetermined rather than negative, and
+ * is neither cached nor counted against the video. Reading every unexpected redirect as
+ * "not a Short" is what made the whole rail collapse to two clips when this first went to
+ * a server in the EU, and it did so silently.
  */
-async function isShort(videoId: string): Promise<boolean> {
+async function isShort(videoId: string): Promise<boolean | undefined> {
   const known = shortsVerdicts.get(videoId);
   if (known !== undefined) return known;
 
@@ -202,14 +223,32 @@ async function isShort(videoId: string): Promise<boolean> {
       timeout: PROBE_TIMEOUT_MS,
       maxRedirects: 0,
       validateStatus: () => true,
-      headers: { "User-Agent": USER_AGENT },
+      headers: YOUTUBE_HEADERS,
     });
 
-    const verdict = response.status >= 200 && response.status < 300;
-    rememberVerdict(videoId, verdict);
-    return verdict;
+    if (response.status >= 200 && response.status < 300) {
+      rememberVerdict(videoId, true);
+      return true;
+    }
+
+    const location = String(response.headers?.location ?? "");
+    if (/^https?:\/\/(www\.)?youtube\.com\/watch\b/.test(location)) {
+      rememberVerdict(videoId, false);
+      return false;
+    }
+
+    if (!didWarnAboutConsentWall) {
+      didWarnAboutConsentWall = true;
+      logger.warn(
+        `YouTube is not answering Shorts probes directly (status ${response.status} -> ${location || "no location"}). ` +
+          "Falling back to hashtags only, which will thin the video rail."
+      );
+    }
+    return undefined;
   } catch {
-    return false;
+    // Transient. Deliberately unrecorded so a dropped connection cannot permanently
+    // mark a real Short as long-form.
+    return undefined;
   }
 }
 
@@ -262,7 +301,7 @@ async function fetchChannelShorts(source: VideoSource): Promise<VideoDTO[]> {
         {
           timeout: REQUEST_TIMEOUT_MS,
           responseType: "text",
-          headers: { "User-Agent": USER_AGENT, Accept: "application/atom+xml, application/xml, text/xml, */*" },
+          headers: { ...YOUTUBE_HEADERS, Accept: "application/atom+xml, application/xml, text/xml, */*" },
           maxRedirects: 3,
           transformResponse: [(data) => data],
         }
@@ -275,9 +314,11 @@ async function fetchChannelShorts(source: VideoSource): Promise<VideoDTO[]> {
         if (videoId) candidates.push({ item, videoId });
       }
 
-      const verdicts = await mapWithConcurrency(candidates, PROBE_CONCURRENCY, async ({ item, videoId }) =>
-        looksTaggedShort(item.title, item.description) ? true : isShort(videoId)
-      );
+      // An undetermined probe falls back to the hashtag, which needs no network at all.
+      const verdicts = await mapWithConcurrency(candidates, PROBE_CONCURRENCY, async ({ item, videoId }) => {
+        if (looksTaggedShort(item.title, item.description)) return true;
+        return (await isShort(videoId)) ?? false;
+      });
 
       const videos = candidates
         .filter((_, index) => verdicts[index])
