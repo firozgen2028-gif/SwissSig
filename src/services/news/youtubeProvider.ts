@@ -473,16 +473,31 @@ export async function fetchNewsrooms(): Promise<NewsroomDTO[]> {
   }));
 }
 
-/** Initials the client falls back to before a logo arrives. */
+/**
+ * The mark the client draws before a logo arrives, and permanently for any channel whose
+ * picture cannot be read.
+ *
+ * Most of these newsrooms *are* an acronym — BBC, NDTV, CNA — and the acronym is the
+ * recognisable part, so it is preferred whole over anything derived from the full name.
+ * Initialising the words instead turned "BBC News" into "B".
+ */
 function markFor(publisher: string): string {
   const cleaned = publisher.replace(/\([^)]*\)/g, "").trim();
   const words = cleaned.split(/\s+/).filter(Boolean);
 
-  // A publisher that is already an acronym reads better whole than initialised.
-  if (words.length === 1) return words[0].slice(0, 7).toUpperCase();
+  // An existing all-caps token is the brand; take the longest one.
+  const acronyms = words
+    .filter((word) => /^[A-Z0-9][A-Z0-9.-]{1,6}$/.test(word))
+    .sort((a, b) => b.length - a.length);
+  if (acronyms.length > 0) return acronyms[0].replace(/[.-]/g, "").slice(0, 7);
 
-  return words
-    .filter((word) => !/^(news|tv|the|of|and)$/i.test(word))
+  const meaningful = words.filter((word) => !/^(news|tv|the|of|and)$/i.test(word));
+  const chosen = meaningful.length > 0 ? meaningful : words;
+
+  // One word left: show the word, not its first letter.
+  if (chosen.length === 1) return chosen[0].slice(0, 7).toUpperCase();
+
+  return chosen
     .map((word) => word[0])
     .join("")
     .slice(0, 4)
