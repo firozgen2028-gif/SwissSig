@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { authRouter } from "./routes/auth.routes";
 import { newsRouter } from "./routes/news.routes";
 import { savedRouter } from "./routes/saved.routes";
+import { videoRouter } from "./routes/video.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 export function createApp(): Express {
@@ -26,6 +27,7 @@ export function createApp(): Express {
 
   app.use("/api/auth", authRouter);
   app.use("/api/news", newsRouter);
+  app.use("/api/videos", videoRouter);
   app.use("/api/saved", savedRouter);
 
   app.use(notFoundHandler);

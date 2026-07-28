@@ -225,7 +225,10 @@ function parseBlock(block: string, isAtom: boolean): RawFeedItem | null {
     tagText(block, "description") ??
     tagText(block, "summary") ??
     tagText(block, "content:encoded") ??
-    tagText(block, "content");
+    tagText(block, "content") ??
+    // YouTube (and other Media RSS publishers) carry the blurb here and leave the Atom
+    // <content> element out entirely.
+    tagText(block, "media:description");
 
   const publishedAt = normaliseDate(
     tagText(block, "pubDate") ?? tagText(block, "published") ?? tagText(block, "updated") ?? tagText(block, "dc:date")
