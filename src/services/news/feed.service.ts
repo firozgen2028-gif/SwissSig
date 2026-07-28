@@ -71,9 +71,9 @@ function concatUnique(...lists: ArticleDTO[][]): ArticleDTO[] {
 }
 
 /** Just the chosen topic's own sources — a handful of feeds, so this is quick. */
-async function fetchPrimaryPool(topic: FeedTopic, country?: string): Promise<ArticleDTO[]> {
-  if (topic === "local" && country) return fetchLocalPool(country);
-  return fetchTopicPool(topic === "local" ? "top" : topic, country);
+async function fetchPrimaryPool(topic: FeedTopic, country?: string, language: string = "en"): Promise<ArticleDTO[]> {
+  if (topic === "local" && country) return fetchLocalPool(country, language);
+  return fetchTopicPool(topic === "local" ? "top" : topic, country, language);
 }
 
 /**
@@ -85,13 +85,13 @@ async function fetchPrimaryPool(topic: FeedTopic, country?: string): Promise<Art
  * first page waited on every source in the catalogue — around 24 seconds on a cold cache,
  * which is indistinguishable from the feed not loading at all.
  */
-async function buildSequence(topic: FeedTopic, country?: string): Promise<ArticleDTO[]> {
-  const key = `${topic}|${country ?? "-"}`;
+async function buildSequence(topic: FeedTopic, country?: string, language: string = "en"): Promise<ArticleDTO[]> {
+  const key = `${topic}|${country ?? "-"}|${language}`;
   const cached = sequenceCache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.sequence;
 
-  const primary = await fetchPrimaryPool(topic, country);
-  const global = await fetchGlobalPool(country);
+  const primary = await fetchPrimaryPool(topic, country, language);
+  const global = await fetchGlobalPool(country, language);
   const sequence = concatUnique(primary, global);
 
   if (sequence.length > 0) {
@@ -105,7 +105,7 @@ export async function fetchFeed({ page, pageSize, topic, country, language }: Fe
 
   // Fast path: this page fits entirely inside the topic's own pool, so the wider
   // catalogue does not need fetching yet.
-  const primary = await fetchPrimaryPool(topic, country);
+  const primary = await fetchPrimaryPool(topic, country, language);
   if (offset + pageSize <= primary.length) {
     return {
       articles: primary.slice(offset, offset + pageSize),
@@ -115,7 +115,7 @@ export async function fetchFeed({ page, pageSize, topic, country, language }: Fe
     };
   }
 
-  const sequence = await buildSequence(topic, country);
+  const sequence = await buildSequence(topic, country, language);
 
   if (offset < sequence.length) {
     const articles = sequence.slice(offset, offset + pageSize);

@@ -18,6 +18,13 @@ function parsePositiveInt(raw: unknown, fallback: number, max: number): number {
   return Math.min(value, max);
 }
 
+/** ISO 639-1, lowercased. */
+function parseLanguage(raw: unknown): string {
+  if (typeof raw !== "string") return "en";
+  const code = raw.trim().toLowerCase();
+  return /^[a-z]{2}$/.test(code) ? code : "en";
+}
+
 /** ISO-3166-1 alpha-2, lowercased. */
 function parseCountry(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -30,8 +37,9 @@ export async function getVideosHandler(req: Request, res: Response, next: NextFu
     const page = parsePositiveInt(req.query.page, 1, 10_000);
     const pageSize = parsePositiveInt(req.query.pageSize, 12, 30);
     const country = parseCountry(req.query.country);
+    const language = parseLanguage(req.query.language);
 
-    const { videos, degraded } = await fetchVideoPool(country);
+    const { videos, degraded } = await fetchVideoPool(country, language);
     const offset = (page - 1) * pageSize;
     const slice = videos.slice(offset, offset + pageSize);
 

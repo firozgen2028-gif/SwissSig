@@ -236,23 +236,29 @@ async function assembleLocalFirst(sources: FeedSource[], country?: string): Prom
   ]);
 }
 
-export async function fetchTopicPool(topic: NewsTopic, country?: string): Promise<ArticleDTO[]> {
-  const key = `${topic}|${country ?? "-"}`;
+export async function fetchTopicPool(
+  topic: NewsTopic,
+  country?: string,
+  language: string = "en"
+): Promise<ArticleDTO[]> {
+  // Language is part of the key: the same topic in two languages is two different pools,
+  // and leaving it out would serve whichever one happened to be cached first.
+  const key = `${topic}|${country ?? "-"}|${language}`;
   const cached = cacheGet(poolCache, key);
   if (cached) return cached;
 
-  const pool = rememberPool(key, await assembleLocalFirst(sourcesFor(topic, country), country));
+  const pool = rememberPool(key, await assembleLocalFirst(sourcesFor(topic, country, language), country));
   cacheSet(poolCache, key, pool, POOL_TTL_MS);
   return pool;
 }
 
 /** The reader's own country across every topic, for the Local chip. */
-export async function fetchLocalPool(country: string): Promise<ArticleDTO[]> {
-  const key = `local|${country}`;
+export async function fetchLocalPool(country: string, language: string = "en"): Promise<ArticleDTO[]> {
+  const key = `local|${country}|${language}`;
   const cached = cacheGet(poolCache, key);
   if (cached) return cached;
 
-  const sources = localSourcesFor(country);
+  const sources = localSourcesFor(country, language);
   if (sources.length === 0) return [];
 
   const pool = rememberPool(key, interleaveByPublisher(dedupe(await fetchAll(sources))));
@@ -264,20 +270,20 @@ export async function fetchLocalPool(country: string): Promise<ArticleDTO[]> {
  * Everything from every source. This is the floor under the feed: when a topic's own
  * pool runs out, paging continues here rather than dead-ending on "all caught up".
  */
-export async function fetchGlobalPool(country?: string): Promise<ArticleDTO[]> {
-  const key = `global|${country ?? "-"}`;
+export async function fetchGlobalPool(country?: string, language: string = "en"): Promise<ArticleDTO[]> {
+  const key = `global|${country ?? "-"}|${language}`;
   const cached = cacheGet(poolCache, key);
   if (cached) return cached;
 
   const pool = rememberPool(
     key,
     await assembleLocalFirst(
-      sourcesFor("top", country).concat(
-        sourcesFor("world", country),
-        sourcesFor("business", country),
-        sourcesFor("technology", country),
-        sourcesFor("crypto", country),
-        sourcesFor("science", country)
+      sourcesFor("top", country, language).concat(
+        sourcesFor("world", country, language),
+        sourcesFor("business", country, language),
+        sourcesFor("technology", country, language),
+        sourcesFor("crypto", country, language),
+        sourcesFor("science", country, language)
       ),
       country
     )

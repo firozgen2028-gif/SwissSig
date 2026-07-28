@@ -20,6 +20,17 @@ export interface FeedSource {
   categories: NewsTopic[];
   /** ISO-3166-1 alpha-2 codes this source counts as local coverage for. */
   countries?: string[];
+  /**
+   * ISO 639-1 language this publisher writes in. Omitted means English, which is what the
+   * original catalogue was entirely made of.
+   */
+  language?: string;
+}
+
+export const DEFAULT_LANGUAGE = "en";
+
+export function languageOf(source: FeedSource): string {
+  return source.language ?? DEFAULT_LANGUAGE;
 }
 
 /**
@@ -116,14 +127,88 @@ export const FEED_SOURCES: FeedSource[] = [
   { publisher: "The Hindu", url: "https://www.thehindu.com/news/national/feeder/default.rss", categories: ["top", "world"], countries: ["in"] },
   { publisher: "The Local Switzerland", url: "https://www.thelocal.ch/feeds/rss.php", categories: ["top", "world"], countries: ["ch"] },
   { publisher: "Le News", url: "https://lenews.ch/feed/", categories: ["top", "world"], countries: ["ch"] },
+
+  // ---- Non-English publishers -------------------------------------------------
+  // Picking a reading language used to change nothing: every source above writes in
+  // English, and the language was only ever forwarded to NewsAPI, which the feed reaches
+  // rarely if at all. These make the choice real.
+  //
+  // Every entry was fetched before being added and kept only if it returned items *with
+  // images* — the pipeline drops image-less stories, so a feed full of text contributes
+  // nothing however healthy it looks. Several obvious candidates failed that bar and are
+  // deliberately absent: DW's language editions carry no images, and Repubblica, Il Post,
+  // Expresso, G1 and Estadão refuse the request outright.
+
+  // Arabic
+  { publisher: "BBC Arabic", url: "https://feeds.bbci.co.uk/arabic/rss.xml", categories: ["top", "world"], language: "ar" },
+  { publisher: "CNN Arabic", url: "https://arabic.cnn.com/api/v1/rss/rss.xml", categories: ["top", "world"], language: "ar" },
+  { publisher: "Sky News Arabia", url: "https://www.skynewsarabia.com/rss", categories: ["top", "world"], countries: ["ae"], language: "ar" },
+
+  // German
+  { publisher: "tagesschau", url: "https://www.tagesschau.de/xml/rss2/", categories: ["top", "world"], countries: ["de"], language: "de" },
+  { publisher: "DER SPIEGEL", url: "https://www.spiegel.de/schlagzeilen/tops/index.rss", categories: ["top", "world"], countries: ["de"], language: "de" },
+  { publisher: "ZEIT ONLINE", url: "https://newsfeed.zeit.de/index", categories: ["top", "world"], countries: ["de"], language: "de" },
+  { publisher: "FAZ", url: "https://www.faz.net/rss/aktuell/", categories: ["top", "world", "business"], countries: ["de"], language: "de" },
+  { publisher: "SRF News", url: "https://www.srf.ch/news/bnf/rss/1646", categories: ["top", "world"], countries: ["ch"], language: "de" },
+
+  // French
+  { publisher: "Le Monde", url: "https://www.lemonde.fr/rss/une.xml", categories: ["top", "world"], countries: ["fr"], language: "fr" },
+  { publisher: "FRANCE 24", url: "https://www.france24.com/fr/rss", categories: ["top", "world"], countries: ["fr"], language: "fr" },
+  { publisher: "Le Figaro", url: "https://www.lefigaro.fr/rss/figaro_actualites.xml", categories: ["top", "world", "business"], countries: ["fr"], language: "fr" },
+  { publisher: "RFI", url: "https://www.rfi.fr/fr/rss", categories: ["top", "world"], countries: ["fr"], language: "fr" },
+
+  // Spanish
+  { publisher: "El País", url: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada", categories: ["top", "world"], countries: ["es"], language: "es" },
+  { publisher: "El Mundo", url: "https://e00-elmundo.uecdn.es/elmundo/rss/portada.xml", categories: ["top", "world"], countries: ["es"], language: "es" },
+  { publisher: "BBC Mundo", url: "https://feeds.bbci.co.uk/mundo/rss.xml", categories: ["top", "world"], language: "es" },
+  { publisher: "Clarín", url: "https://www.clarin.com/rss/lo-ultimo/", categories: ["top", "world"], countries: ["ar"], language: "es" },
+
+  // Italian
+  { publisher: "Corriere della Sera", url: "https://xml2.corriereobjects.it/rss/homepage.xml", categories: ["top", "world"], countries: ["it"], language: "it" },
+  { publisher: "Il Sole 24 Ore", url: "https://www.ilsole24ore.com/rss/italia.xml", categories: ["top", "business"], countries: ["it"], language: "it" },
+  { publisher: "Rai News", url: "https://www.rainews.it/rss/tutti", categories: ["top", "world"], countries: ["it"], language: "it" },
+  { publisher: "TGCOM24", url: "https://www.tgcom24.mediaset.it/rss/homepage.xml", categories: ["top", "world"], countries: ["it"], language: "it" },
+  { publisher: "Il Fatto Quotidiano", url: "https://www.ilfattoquotidiano.it/feed/", categories: ["top"], countries: ["it"], language: "it" },
+
+  // Portuguese
+  { publisher: "Observador", url: "https://observador.pt/feed/", categories: ["top", "world"], countries: ["pt"], language: "pt" },
+  { publisher: "RTP Notícias", url: "https://www.rtp.pt/noticias/rss", categories: ["top", "world"], countries: ["pt"], language: "pt" },
+  { publisher: "CNN Brasil", url: "https://www.cnnbrasil.com.br/feed/", categories: ["top", "world"], countries: ["br"], language: "pt" },
+
+  // Dutch
+  { publisher: "NOS", url: "https://feeds.nos.nl/nosnieuwsalgemeen", categories: ["top", "world"], countries: ["nl"], language: "nl" },
+  { publisher: "NU.nl", url: "https://www.nu.nl/rss/Algemeen", categories: ["top"], countries: ["nl"], language: "nl" },
+  { publisher: "de Volkskrant", url: "https://www.volkskrant.nl/voorpagina/rss.xml", categories: ["top", "world"], countries: ["nl"], language: "nl" },
+  { publisher: "NRC", url: "https://www.nrc.nl/rss/", categories: ["top", "world"], countries: ["nl"], language: "nl" },
 ];
 
 /**
- * Sources for a topic, with the reader's own country first so local coverage leads the
- * feed rather than being buried behind international wires.
+ * Every publisher writing in `language`.
+ *
+ * A language the catalogue does not carry falls back to English rather than to nothing:
+ * an empty feed is a worse answer than a feed in the wrong language, and the client only
+ * ever asks for the eight it offers.
  */
-export function sourcesFor(topic: NewsTopic, country?: string): FeedSource[] {
-  const matching = FEED_SOURCES.filter((source) => source.categories.includes(topic));
+function sourcesInLanguage(language: string): FeedSource[] {
+  const matching = FEED_SOURCES.filter((source) => languageOf(source) === language);
+  return matching.length > 0 ? matching : FEED_SOURCES.filter((source) => languageOf(source) === DEFAULT_LANGUAGE);
+}
+
+/**
+ * Sources for a topic in the reader's language, with their own country first so local
+ * coverage leads the feed rather than being buried behind international wires.
+ *
+ * The language filter is absolute — picking Arabic must not mix English stories back in.
+ * The topic filter is not: outside English the catalogue is a handful of general
+ * newsrooms, so a narrow topic like crypto would otherwise come back empty. When a topic
+ * has no publishers in that language the whole roster for it is used instead, which keeps
+ * the promise the language switch makes while still filling the page.
+ */
+export function sourcesFor(topic: NewsTopic, country?: string, language: string = DEFAULT_LANGUAGE): FeedSource[] {
+  const inLanguage = sourcesInLanguage(language);
+  const byTopic = inLanguage.filter((source) => source.categories.includes(topic));
+  const matching = byTopic.length > 0 ? byTopic : inLanguage;
+
   if (!country) return matching;
 
   const local = matching.filter((source) => source.countries?.includes(country));
@@ -132,6 +217,6 @@ export function sourcesFor(topic: NewsTopic, country?: string): FeedSource[] {
 }
 
 /** Country-specific sources regardless of topic, for the "Local" chip. */
-export function localSourcesFor(country: string): FeedSource[] {
-  return FEED_SOURCES.filter((source) => source.countries?.includes(country));
+export function localSourcesFor(country: string, language: string = DEFAULT_LANGUAGE): FeedSource[] {
+  return sourcesInLanguage(language).filter((source) => source.countries?.includes(country));
 }

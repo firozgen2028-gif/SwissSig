@@ -517,12 +517,14 @@ export interface VideoPool {
  * video at the front — interleaving the combined list by recency would scatter it among
  * the international channels, which is the bug the article feed already had to fix.
  */
-export async function fetchVideoPool(country?: string): Promise<VideoPool> {
-  const key = country ?? "-";
+export async function fetchVideoPool(country?: string, language: string = "en"): Promise<VideoPool> {
+  // Language belongs in the key for the same reason it does in the article pools: the
+  // same country in two languages is two different rails.
+  const key = `${country ?? "-"}|${language}`;
   const cached = cacheGet(poolCache, key);
   if (cached) return { videos: cached, degraded: false };
 
-  const sources = videoSourcesFor(country).slice(0, POOL_SOURCE_LIMIT);
+  const sources = videoSourcesFor(country, language).slice(0, POOL_SOURCE_LIMIT);
   const local = country ? sources.filter((source) => source.countries?.includes(country)) : [];
   const rest = sources.filter((source) => !local.includes(source));
 

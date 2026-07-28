@@ -28,6 +28,14 @@ export interface VideoSource {
   countries?: string[];
   /** Coarse grouping shown as a badge and used to widen a thin regional pool. */
   region: VideoRegion;
+  /** ISO 639-1 language this channel broadcasts in. Omitted means English. */
+  language?: string;
+}
+
+export const DEFAULT_VIDEO_LANGUAGE = "en";
+
+export function videoLanguageOf(source: VideoSource): string {
+  return source.language ?? DEFAULT_VIDEO_LANGUAGE;
 }
 
 export type VideoRegion = "world" | "americas" | "europe" | "middle-east" | "asia" | "oceania" | "africa";
@@ -64,8 +72,8 @@ export const VIDEO_SOURCES: VideoSource[] = [
   { publisher: "SRF News", handle: "srfnews", channelId: "UCqdXpIZSamBceDmH8uOoTHA", region: "europe", countries: ["ch"] },
   { publisher: "SWI swissinfo.ch", handle: "swissinfo", channelId: "UCveNXE52LrCUmzelRMYS7NQ", region: "europe", countries: ["ch"] },
   { publisher: "euronews", handle: "euronews", channelId: "UCSrZ3UV4jOidv8ppoVuvW9Q", region: "europe" },
-  { publisher: "tagesschau", handle: "tagesschau", channelId: "UC5NOEUbkLheQcaaRldYW5GA", region: "europe", countries: ["de"] },
-  { publisher: "franceinfo", handle: "franceinfo", channelId: "UCO6K_kkdP-lnSCiO3tPx7WA", region: "europe", countries: ["fr"] },
+  { publisher: "tagesschau", handle: "tagesschau", channelId: "UC5NOEUbkLheQcaaRldYW5GA", region: "europe", countries: ["de"], language: "de" },
+  { publisher: "franceinfo", handle: "franceinfo", channelId: "UCO6K_kkdP-lnSCiO3tPx7WA", region: "europe", countries: ["fr"], language: "fr" },
 
   // ---- Middle East --------------------------------------------------------------
   // Gulf News has no findable YouTube channel — the handles it is credited with on the
@@ -88,6 +96,30 @@ export const VIDEO_SOURCES: VideoSource[] = [
   // ---- Oceania ------------------------------------------------------------------
   { publisher: "ABC News (Australia)", handle: "abcnewsaustralia", channelId: "UCVgO39Bk5sMo66-6o6Spn6Q", region: "oceania", countries: ["au"] },
   { publisher: "9 News Australia", handle: "9NewsAUS", channelId: "UCIYLOcEUX6TbBo7HQVF2PKA", region: "oceania", countries: ["au"] },
+
+  // ---- Non-English broadcasters -----------------------------------------------
+  // So the reading language decides the video rail as well as the article deck. Every
+  // handle below was resolved against live YouTube before being added.
+  { publisher: "Al Jazeera Arabic", handle: "aljazeera", channelId: "UCfiwzLy-8yKzIbsmZTzxDgw", region: "middle-east", language: "ar" },
+  { publisher: "Sky News Arabia", handle: "skynewsarabia", channelId: "UCIJXOvggjKtCagMfxvcCzAA", region: "middle-east", countries: ["ae"], language: "ar" },
+  { publisher: "BBC News Arabic", handle: "bbcnewsarabic", channelId: "UCelk6aHijZq-GJBBB9YpReA", region: "middle-east", language: "ar" },
+
+  { publisher: "DW Deutsch", handle: "dwdeutsch", channelId: "UCMIgOXM2JEQ2Pv2d0_PVfcg", region: "europe", countries: ["de"], language: "de" },
+  { publisher: "ZDFheute", handle: "ZDFheute", channelId: "UCeqKIgPQfNInOswGRWt48kQ", region: "europe", countries: ["de"], language: "de" },
+
+  { publisher: "FRANCE 24", handle: "FRANCE24", channelId: "UCCCPCZNChQdGa9EkATeye4g", region: "europe", countries: ["fr"], language: "fr" },
+
+  { publisher: "DW Español", handle: "dwespanol", channelId: "UCT4Jg8h03dD0iN3Pb5L0PMA", region: "europe", language: "es" },
+  { publisher: "RTVE Noticias", handle: "rtvenoticias", channelId: "UC7QZIf0dta-XPXsp9Hv4dTw", region: "europe", countries: ["es"], language: "es" },
+  { publisher: "laSexta", handle: "lasexta", channelId: "UCh1OgMIWOlDBhFEYL3DHWjQ", region: "europe", countries: ["es"], language: "es" },
+
+  { publisher: "Rai News", handle: "rainews", channelId: "UCxqR9g_1XlnfrqwHK9viwCw", region: "europe", countries: ["it"], language: "it" },
+
+  { publisher: "CNN Brasil", handle: "CNNbrasil", channelId: "UCvdwhh_fDyWccR42-rReZLw", region: "americas", countries: ["br"], language: "pt" },
+  { publisher: "RTP", handle: "rtp", channelId: "UCWPpeeDOykyH5ducPITCDPw", region: "europe", countries: ["pt"], language: "pt" },
+
+  { publisher: "NOS", handle: "NOS", channelId: "UC5xziMuoFAOpX9mwUVhe2Jw", region: "europe", countries: ["nl"], language: "nl" },
+  { publisher: "NU.nl", handle: "nunl", channelId: "UCCw1aOc9x3sEjrUzT-qmMGw", region: "europe", countries: ["nl"], language: "nl" },
 ];
 
 /** Broadcasters that count as local coverage for a country. */
@@ -96,21 +128,33 @@ export function regionalVideoSources(country: string): VideoSource[] {
 }
 
 /**
+ * Every channel broadcasting in `language`, falling back to English when the catalogue
+ * carries none — an empty rail is a worse answer than one in the wrong language.
+ */
+function videoSourcesInLanguage(language: string): VideoSource[] {
+  const matching = VIDEO_SOURCES.filter((source) => videoLanguageOf(source) === language);
+  return matching.length > 0
+    ? matching
+    : VIDEO_SOURCES.filter((source) => videoLanguageOf(source) === DEFAULT_VIDEO_LANGUAGE);
+}
+
+/**
  * Every broadcaster, with the reader's own ahead of the rest — then their wider region,
  * then everyone else. A country with only one or two channels still fills a scrollable
  * rail this way instead of running out after three videos.
  */
-export function videoSourcesFor(country?: string): VideoSource[] {
-  if (!country) return VIDEO_SOURCES;
+export function videoSourcesFor(country?: string, language: string = DEFAULT_VIDEO_LANGUAGE): VideoSource[] {
+  const pool = videoSourcesInLanguage(language);
+  if (!country) return pool;
 
-  const local = regionalVideoSources(country);
-  if (local.length === 0) return VIDEO_SOURCES;
+  const local = pool.filter((source) => source.countries?.includes(country));
+  if (local.length === 0) return pool;
 
   const regions = new Set(local.map((source) => source.region));
-  const nearby = VIDEO_SOURCES.filter(
+  const nearby = pool.filter(
     (source) => !source.countries?.includes(country) && regions.has(source.region)
   );
-  const rest = VIDEO_SOURCES.filter(
+  const rest = pool.filter(
     (source) => !source.countries?.includes(country) && !regions.has(source.region)
   );
 
