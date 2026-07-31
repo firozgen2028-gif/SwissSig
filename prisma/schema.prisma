@@ -36,6 +36,7 @@ model User {
   createdAt     DateTime       @default(now())
   identities    AuthIdentity[]
   savedArticles SavedArticle[]
+  comments      Comment[]
 }
 
 /// One row per way a user can sign in. Modelled separately from User so the same person
@@ -54,6 +55,26 @@ model AuthIdentity {
   createdAt      DateTime @default(now())
 
   @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+/// A reader's comment on a story or a clip.
+///
+/// Keyed by `externalId` — the same hashed-URL identity SavedArticle uses — rather than by
+/// a foreign key to an articles table, because SwissSig does not store articles as
+/// entities: they live in the publishers' feeds and are only ever snapshotted when someone
+/// saves one. Video clips share that identity space, so one table serves both surfaces.
+model Comment {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalId String
+  body       String
+  createdAt  DateTime @default(now())
+
+  /// Reading a thread is the hot path: newest first for one story.
+  @@index([externalId, createdAt])
   @@index([userId])
 }
 

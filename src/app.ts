@@ -7,6 +7,7 @@ import { newsRouter } from "./routes/news.routes";
 import { savedRouter } from "./routes/saved.routes";
 import { videoRouter } from "./routes/video.routes";
 import { newsroomRouter } from "./routes/newsroom.routes";
+import { commentsRouter } from "./routes/comments.routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 
 export function createApp(): Express {
@@ -30,6 +31,7 @@ export function createApp(): Express {
   app.use("/api/news", newsRouter);
   app.use("/api/videos", videoRouter);
   app.use("/api/newsrooms", newsroomRouter);
+  app.use("/api/comments", commentsRouter);
   app.use("/api/saved", savedRouter);
 
   app.use(notFoundHandler);
