@@ -31,6 +31,26 @@ export interface VideoDTO {
   publishedAt: string;
 }
 
+/** A hackathon listing, normalised from Devpost's public index. */
+export interface HackathonDTO {
+  id: string;
+  title: string;
+  url: string;
+  /** Human-readable submission window, e.g. "Dec 11 - 15, 2026". */
+  dates: string;
+  thumbnailUrl: string | null;
+  location: string;
+  isOnline: boolean;
+  /** Total prize pool, already stripped of Devpost's markup. */
+  prize: string | null;
+  participants: number;
+  /** "open" means submissions are being accepted now. */
+  state: "open" | "upcoming";
+  organization: string | null;
+  themes: string[];
+  timeLeft: string | null;
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
