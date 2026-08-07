@@ -87,6 +87,7 @@ function toHackathon(raw: DevpostHackathon): HackathonDTO {
     organization: plainText(raw.organization_name),
     themes: (raw.themes ?? []).map((theme) => theme.name).filter(Boolean).slice(0, 4),
     timeLeft: plainText(raw.time_left_to_submission),
+    source: "Devpost",
   };
 }
 
@@ -133,7 +134,7 @@ async function assemble(): Promise<HackathonDTO[]> {
   });
 }
 
-export async function fetchHackathons(): Promise<{ hackathons: HackathonDTO[]; degraded: boolean }> {
+export async function fetchDevpostHackathons(): Promise<{ hackathons: HackathonDTO[]; degraded: boolean }> {
   if (cache && cache.expiresAt > Date.now()) {
     return { hackathons: cache.value, degraded: false };
   }

@@ -49,6 +49,8 @@ export interface HackathonDTO {
   organization: string | null;
   themes: string[];
   timeLeft: string | null;
+  /// Which index this listing came from, shown on the card.
+  source: string;
 }
 
 export class ApiError extends Error {

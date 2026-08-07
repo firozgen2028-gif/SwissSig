@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from "express";
-import { fetchHackathons } from "../services/hackathons/devpostProvider";
+import { fetchHackathons } from "../services/hackathons/hackathonAggregator";
 import { ApiError } from "../types";
 
 function parsePositiveInt(raw: unknown, fallback: number, max: number): number {
